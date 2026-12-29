@@ -1,4 +1,4 @@
-"""Bağlı uzaklıklar, veri temizleme ve kayıtlı sonuçlar için anlamlı kontroller."""
+"""Uzaklık sıraları, veri temizleme ve kayıtlı aralıklar."""
 
 from pathlib import Path
 import tempfile

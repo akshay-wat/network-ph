@@ -6,7 +6,7 @@ from topology import density_matrix
 
 
 def filling(edges, matrix, death):
-    """Üçgen sınırlarını çöz; yeni kalıcılık aralıkları hesaplama."""
+    """Ölüm eşiğinde ∂₂ c = z denklemini F₂ üzerinde çöz."""
     support = sorted({v for edge in edges for v in edge})
     others = sorted(set(range(len(matrix))) - set(support),
                     key=lambda v: (-np.sum(matrix[v, support] <= death),
@@ -16,6 +16,7 @@ def filling(edges, matrix, death):
         pairs = [tuple(sorted(e)) for e in combinations(nodes, 2) if matrix[e] <= death]
         index = {e: i for i, e in enumerate(pairs)}
         target = sum(1 << index[tuple(sorted(e))] for e in edges)
+        # Sütunlar ve dolgu zincirleri bit dizileriyle gösterilir; toplam XOR.
         basis, triangles, witness = {}, [], 0
         for triple in combinations(nodes, 3):
             boundary = [tuple(sorted(e)) for e in combinations(triple, 2)]

@@ -9,7 +9,7 @@ for k in 0:count-1
         writedlm(joinpath(directory, "$(k)_h$d.csv"), barcode(result, dim=d), ',')
     end
     bars = barcode(result, dim=1)
-    # İlk örneğin en uzun ömürlü sınıfını görselleştirmek için dışa aktar.
+    # H₁ içinde en uzun ömürlü sınıfın temsilcisi.
     edges = isempty(bars) ? zeros(Int, 0, 2) :
         permutedims(classrep(result, dim=1, class=argmax(bars[:, 2] - bars[:, 1])))
     writedlm(joinpath(directory, "$(k)_cycle.csv"), edges, ',')

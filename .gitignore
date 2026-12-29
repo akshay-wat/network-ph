@@ -1,6 +1,5 @@
-# Ham verileri, geçici dosyaları ve yerel ortamları yayımlama.
+# Ham veri ve yerel ortamlar
 data/*
-!data/README.md
 .venv/
 __pycache__/
 *.pyc
@@ -9,3 +8,6 @@ __pycache__/
 Thumbs.db
 .env
 .env.*
+
+# Web çıktıları
+results/**/explorer.html

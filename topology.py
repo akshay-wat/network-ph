@@ -49,7 +49,7 @@ def simplify_cycle(edges, matrix, birth):
 
 
 def eirene_batch(matrices, julia="julia"):
-    """Tüm matrisleri tek Julia sürecinde hesapla; eksik Julia'yı gizleme."""
+    """CSV üzerinden tüm matrisleri tek Julia sürecine aktar."""
     executable = shutil.which(julia)
     if not executable:
         raise RuntimeError("Julia bulunamadi. Julia kurun veya --julia ile dosya yolunu verin.")

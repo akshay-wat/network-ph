@@ -1,4 +1,4 @@
-"""CIC-IDS2017 verisini indir, doğrula ve beş özelliğe indirgeme yap."""
+"""CIC-IDS2017: veri temizleme, özellikler ve örnekleme."""
 
 import hashlib
 from pathlib import Path
@@ -25,7 +25,7 @@ def sha256(path):
 
 
 def download(path):
-    """Açık aynadan indir; doğrulanmamış dosyayı sonuç olarak kullanma."""
+    """CSV dosyasını indir ve SHA-256 özetini denetle."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
@@ -70,7 +70,7 @@ def load_flows(path):
 
 
 def demo_flows(seed=31415, count=1000):
-    """Yalnız doğrulama ve görsel önizleme: gerçek ağ trafiği değildir."""
+    """Sentetik halka ve nokta bulutu."""
     rng = np.random.default_rng(seed)
     angle = rng.uniform(0, 2 * np.pi, count)
     ring = np.column_stack((np.cos(angle), np.sin(angle)))

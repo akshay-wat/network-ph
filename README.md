@@ -1,172 +1,148 @@
-# CIC flow topology
+# Persistent homology of network traffic
 
-A small descriptive comparison of **BENIGN** and **DoS Hulk** flow samples.
-Eirene computes persistent homology; Python handles data, figures and reports.
+Can the shape of a cloud of network flows tell us something about the traffic that produced it? This experiment compares ordinary traffic (`BENIGN`) with traffic labelled `DoS Hulk` in the Wednesday capture of CIC-IDS2017. Each flow becomes a point in a five-dimensional feature space. A growing network of similarities among these points gives rise to a filtration of simplicial complexes, whose topology we examine using persistent homology.
 
-Across five samples of 200 flows per class, mean total H₁ persistence was
-**0.4437 for BENIGN** and **0.0727 for DoS Hulk**. Every benign sample exceeded
-every attack sample. This describes one capture; it is not detection accuracy
-or a significance test.
+In five samples of 200 flows per class, the benign samples have approximately six times the mean total one-dimensional persistence of the attack samples.
 
-![Components, loops and total persistence](results/aptviz/02_betti_curves.png)
+![Betti curves and total one-dimensional persistence](results/aptviz/02_betti_curves.png)
 
-**Status:** Eirene 1.4.0 on Julia 1.10.14 successfully recomputed all ten
-saved samples. Every H₀/H₁ interval matched the original results within
-absolute tolerance 1e-12. The Eirene square, triangle and tied-point smoke
-checks passed in the user's WSL environment.
+## From flows to complexes
 
-## ApTViz presentation
+The [CIC-IDS2017 dataset](https://www.unb.ca/cic/datasets/ids-2017.html) records characteristics of network flows, rather than just individual packets. I use five quantities:
 
-The finished presentation is in `results/aptviz/`. Open `explorer.html`
-directly to switch samples, move through the filtration, inspect barcodes,
-and export SVGs. It is self-contained and requires no web server.
+| Coordinate | Quantity |
+|---|---|
+| 1 | Flow duration |
+| 2 | Total forward and backward packet count |
+| 3 | Total forward and backward byte count |
+| 4 | Mean packet length |
+| 5 | Mean inter-arrival time |
 
-![Verified cycle birth and filling](results/aptviz/03_cycle_filtration.png)
+After removing 21 selected rows containing invalid or negative values in the required columns, the two groups contain 440,010 benign and 231,073 Hulk flows. Duplicate records are retained. Each coordinate is transformed by $x\mapsto\log(1+x)$ and standardized. To avoid having the larger class dominate the scaling, the mean and variance are computed with equal weight for the two classes, using all their cleaned records. The same scaling is used throughout the experiment. For each of five seeds (11, 22, 33, 44, 55), 200 flows are sampled without replacement within each class. The samples are analyzed separately.
 
-![Density layers](results/aptviz/04_filtration_layers.png)
+Write $X=(x_1,\ldots,x_n)$ for one such indexed cloud in $\mathbb R^5$, and put $m=\binom n2=19{,}900$. Rather than choosing one absolute distance cutoff, order the pairwise Euclidean distances. Give each edge the weight
 
-These use Ann Sizemore Blevins's actual ApTViz barcode and persistence-diagram
-functions, together with its Crameri davos colours and typography conventions.
-The exact upstream source and MIT license are included in `vendor/aptviz/`;
-see [code and design credits](THIRD_PARTY.md). Our comments remain Turkish;
-unmodified third-party comments retain their original language.
+$$
+w_{ij}=\frac{1}{m}\#\{(a,b):a<b,\ \|x_a-x_b\|_2\leq\|x_i-x_j\|_2\}.
+$$
 
-The network view includes additional vertices needed for an explicit filling.
-Each displayed triangle exists at its recorded threshold, and the mod-2 sum
-of the filling boundaries is exactly the selected Eirene cycle. This linear
-algebra check does not replace Eirene or compute new persistence intervals.
-The first configured seed is used for the static figures; the viewer includes
-all ten samples. Layout coordinates are schematic.
+At density threshold $\rho\in[0,1]$, join $i$ and $j$ if $w_{ij}\leq\rho$. Tied distances enter together, and at each attained edge weight $\rho$ the proportion of present edges is exactly $\rho$. All vertices are present at zero, even when two flows have identical coordinates.
 
-To regenerate the presentation in your activated Python environment:
+To study which graph cycles bound surfaces, declare each clique to be a simplex:
+
+$$
+K_\rho=\{\varnothing\ne\sigma\subseteq\{1,\ldots,n\}: w_{ij}\leq\rho\text{ for all distinct }i,j\in\sigma\}.
+$$
+
+Three mutually adjacent vertices give a filled triangle, four give a tetrahedron, and so forth. Each attained rank gives the Vietoris–Rips complex at the corresponding original distance cutoff, with identical observations kept as distinct vertices. The change from distance to rank compares the two clouds at common edge-density thresholds and removes information about absolute distances. The rank matrix need not be a metric. See Nanda, *Computational Algebraic Topology*, §§1.2 and 1.6, for filtrations and the Vietoris–Rips construction.
+
+## What is a hole?
+
+Work over the field $\mathbb F_2$. At a fixed threshold, $C_k(K_\rho)$ is the vector space generated by the $k$-simplices. The boundary operator $\partial_k:C_k\to C_{k-1}$ takes a simplex to the sum of its codimension-one faces. As each face of codimension two occurs twice, $\partial_{k-1}\partial_k=0$, so boundaries are cycles. Homology measures the cycles that remain after quotienting by boundaries:
+
+$$
+H_k(K_\rho;\mathbb F_2)=\ker\partial_k/\operatorname{im}\partial_{k+1}.
+$$
+
+In dimension zero, $\beta_0=\dim H_0$ is the number of connected components. In dimension one, $\beta_1=\dim H_1$ counts independent classes of loops which do not bound a sum of triangles in the complex. A graph cycle can therefore be present even after its homology class has disappeared. Equivalently, by rank-nullity,
+
+$$
+\beta_1=f_1(K_\rho)-\operatorname{rank}\partial_1-\operatorname{rank}\partial_2,
+$$
+
+where $f_1(K_\rho)$ denotes the number of edges (one-simplices). Nanda's §§3.2–3.4 give these boundary and homology constructions.
+
+![A loop appears and then becomes a boundary](results/aptviz/00_method.png)
+
+*A schematic four-vertex example.* A closed path is initially a nontrivial cycle. Adding a diagonal and its two incident triangles turns it into a boundary. In $\mathbb F_2$, $\partial[012]+\partial[023]=[01]+[12]+[23]+[03]$ because the shared diagonal $[02]$ cancels.
+
+## From homology to persistent homology
+
+Increasing $\rho$ never removes a simplex. Each inclusion $K_s\hookrightarrow K_t$ for $s\leq t$ induces a linear map $H_k(K_s)\to H_k(K_t)$. Together these spaces and maps form a persistence module. Over a field, this finite filtration gives an interval decomposition, represented by a barcode (Nanda §§6.1–6.2). A bar $[b_i,d_i)$ records the birth and death of a class. Its length $d_i-b_i$ is measured here in units of edge density. In dimension zero the final component survives indefinitely; all one-dimensional classes die by density one, when the complex is a solid simplex.
+
+![H1 barcodes for seed 11](results/aptviz/01_barcodes.png)
+
+The horizontal coordinate of a bar is density, not time. The highlighted bar in each panel is the longest-lived $H_1$ class for seed 11. The pale bars are the other positive-length intervals. Birth and death refer to all 200 vertices of the sample, even when we draw only a few of them.
+
+## What the data show
+
+At any threshold, the Betti number is the number of intervals which contain that threshold:
+
+$$
+\beta_k(\rho)=\sum_i\mathbf 1_{[b_i,d_i)}(\rho).
+$$
+
+Integrating this equality for $k=1$ gives the quantity used in the comparison:
+
+$$
+P_1=\int_0^1\beta_1(\rho)\,d\rho=\sum_i(d_i-b_i).
+$$
+
+Thus $P_1$ measures how much one-dimensional homology is present across the filtration. A large value can come from many short bars, a few long ones, or both. The Betti figure at the top shows the mean curves over five samples, with the observed minimum and maximum shaded. The dots represent individual values of $P_1$.
+
+| Class | Mean $P_1$ | Range | Mean number of positive-length $H_1$ bars |
+|---|---:|---:|---:|
+| BENIGN | 0.4437 | 0.2886–0.5640 | 40.0 |
+| DoS Hulk | 0.0727 | 0.0405–0.1122 | 16.2 |
+
+Every benign sample has greater $P_1$ than every Hulk sample in this experiment. At intermediate densities, the benign similarity complexes also tend to have fewer components and more independent loops. One possible explanation is that the benign traffic contains a richer mixture of flow patterns, whereas the attack traffic may concentrate around a smaller family of behaviours. These results establish a difference in the ranked similarity geometry under the chosen features; the explanation about traffic behaviour is a hypothesis for a subsequent experiment.
+
+## Seeing a class die
+
+![Eirene representatives and their fillings at death](results/aptviz/03_cycle_filtration.png)
+
+In seed 11, the longest-lived benign class begins at $\rho\approx0.12362$ and dies at $0.21935$. The corresponding Hulk class lives from $0.14995$ to $0.16960$. The dark edges are Eirene's representative cycle $z$, simplified by adding boundaries of triangles already present at birth. The hollow vertices are additional flows used to construct a filling. At death the shaded triangles form a two-chain $c$ satisfying $\partial_2c=z$ over $\mathbb F_2$. The filling is obtained by solving a linear system whose columns are triangle boundaries. Neither the representative nor the filling is unique.
+
+![Five density snapshots for each selected cycle](results/aptviz/04_filtration_layers.png)
+
+These layers track the same displayed vertices as the threshold increases. Vertical positions are schematic, and the pale guides identify corresponding vertices. The pictures illustrate the filtration of flow similarities; they should not be read as routes taken by packets, physical network diagrams, or changes over chronological time.
+
+## Scope
+
+The five seeds resample one day of one benchmark, so their variation is not variation across independent captures. Scaling uses class labels; separate rank transformations erase absolute distance information and may be influenced by repeated flows. These choices, and correlations among the five features, can all affect the result. No classifier is fitted and no inference about detection accuracy or statistical significance is made. Useful next experiments would repeat the calculation with disjoint time windows, alternative feature sets, duplicate removal, and shuffled-feature controls.
+
+## Reproduce the calculation
+
+Requires Python 3.11–3.13 and Julia 1.10. Persistent homology is computed by Eirene (`model="vr"`, `maxdim=1`, `record="cyclerep"`); Python prepares the rank matrices and reads the intervals and cycles returned by Julia.
 
 ```bash
-python -m pip install -r requirements.txt -r requirements-viz.txt
-python aptviz_figures.py --source results/eirene --out results/aptviz-new
-```
-
-No raw dataset, Julia rerun, browser automation, or Flask server is needed
-for this step. The static files are PNG, SVG and PDF.
-
-## Run in WSL
-
-Extract this revision into a new folder. Use Python 3.11–3.13 and Julia 1.10
-on PATH. Do not reuse a Windows virtual environment in WSL.
-
-```bash
+git clone https://github.com/akshay-wat/network-ph.git
+cd network-ph
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
-
-# Julia bağımlılıklarını kur; yalnız ilk seferde gerekir.
+python -m pip install -r requirements.txt -r requirements-viz.txt
 julia julia/setup.jl
 python tests/check_eirene.py
-
-# Aynı kayıtlı örnekleri Eirene ile hesapla; ham CSV gerekmez.
-python run.py --cached results/original --out results/eirene-new
-python compare.py results/original results/eirene-new
 ```
 
-The comparison checks samples, source rows and every H₀/H₁ interval
-(absolute tolerance 1e-12). Representatives need not be identical.
-Eirene's version is recorded in the new output. If comparison fails, retain
-both outputs and investigate before replacing the reported findings.
-Missing Julia produces an error; no fallback engine runs.
-
-Replot existing intervals without computing homology:
+Recompute the exact sampled points and compare the intervals with the published Eirene calculation:
 
 ```bash
-python run.py --cached results/original --replot --out results/new-figures
+python run.py --cached results/eirene --out results/recomputed
+python compare.py results/eirene results/recomputed
 ```
 
-Or recompute from your full dataset:
+To sample from the full Wednesday file, place `Wednesday-workingHours.pcap_ISCX.csv` in `data/` or use `--download` in place of `--csv`:
 
 ```bash
-python run.py --csv "/mnt/c/Users/tusha/OneDrive/Desktop/cic-flow-topology/data/Wednesday-workingHours.pcap_ISCX.csv" --out results/new-samples
+python run.py --csv data/Wednesday-workingHours.pcap_ISCX.csv --out results/new-samples
 ```
 
-Alternatively use `--download` to fetch and verify the Wednesday CSV.
-Start with `--n 60 --seeds 11` for a smaller run. Nonempty output folders
-are protected; choose a new `--out` each time. See [data attribution](data/README.md).
-
-## Method
-
-1. Select BENIGN and DoS Hulk. Drop rows with nonnumeric, infinite or negative
-   entries in the seven required columns. Retain duplicate flows.
-2. Form five features: duration, total packets, total bytes, mean packet
-   length, and mean inter-arrival time. Apply log(1 + x).
-3. Standardize using all cleaned selected rows and equal class weights.
-   Keep this shared scaler fixed across seeds; this is descriptive analysis,
-   not train/test preprocessing.
-4. Sample 200 flows per class without replacement for seeds 11, 22, 33,
-   44 and 55. Compute Euclidean distances in five dimensions.
-5. Give each edge its upper distance rank divided by the number of possible
-   edges. At threshold ρ include edges of weight ≤ ρ and fill every clique
-   as a simplex. Ties enter together; vertices enter at zero.
-6. Compute H₀ and H₁ over F₂. βₖ(ρ) counts intervals containing ρ.
-   Total H₁ persistence is the sum of interval lengths, equivalently the
-   area under the H₁ Betti curve.
-
-The rank matrix need not be a metric. Ties skip some density levels;
-the axis is a density threshold, equal to actual density at attained ranks.
-Rank filtration discards absolute distance scale.
-
-![Loop birth and filling](results/aptviz/00_method.png)
-
-This four-vertex diagram is schematic. The cycle figure shows actual
-representatives and an explicit filling at death, with fixed schematic
-positions and the additional vertices used by that filling.
-
-## Files and checks
-
-- `data.py`: cleaning, sampling and scaling.
-- `topology.py`, `julia/compute.jl`: rank matrices and Eirene.
-- `run.py`, `results.py`: command line, saved results and reports.
-- `figures.py`: four figures, each in PNG, editable SVG and PDF.
-- `results/original/`: unchanged original numerical outputs.
-- `results/eirene/`: verified numerical results and [report](results/eirene/REPORT.md).
-- `analysis.ipynb`: optional notebook using the same functions.
-
-For the optional notebook, install Jupyter with `python -m pip install jupyter`.
-
-`python -m unittest discover -s tests -v` checks cleaning, scaling,
-tied ranks and saved results. The Julia smoke test checks a square, filled
-triangle and coincident points. GitHub Actions runs Python checks and an
-Eirene smoke/demo job. See [validation status](VALIDATION.md).
-Comments and docstrings are Turkish; figure labels and reports are English.
-
-## GitHub
-
-Create an empty GitHub repository, then run from this folder:
+Regenerate the static figures from saved intervals without running Julia:
 
 ```bash
-git init
-git add .
-git status
-git commit -m "Add CIC-IDS2017 persistent homology study"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/cic-flow-topology.git
-git push -u origin main
+python aptviz_figures.py --source results/eirene --out results/new-figures
 ```
 
-Raw data and virtual environments are ignored. Review the staged list.
-Keep `julia/Manifest.toml` in Git: it records the verified upstream Eirene
-source revision and dependency versions. Check GitHub Actions after pushing.
+`data.py` defines the features and sampling; `topology.py` constructs the rank matrices and calls `julia/compute.jl`; `cycle_view.py` computes filling chains; `figures.py` and `aptviz_figures.py` draw the results. `results/eirene/` contains the sampled coordinates and source-row indices, full barcodes, representative cycles, summary statistics and provenance. `results/original/` retains the earlier Python computation as a numerical cross-check. Eirene 1.4.0 on Julia 1.10.14 reproduced every $H_0/H_1$ interval in all ten samples within absolute tolerance $10^{-12}$. The square, filled triangle and tied-point smoke checks passed for that environment. The Python checks include the ten filling-chain identities; run them with `python -m unittest discover -s tests -v`. GitHub Actions contains separate Python and Julia jobs.
 
-## Scope and references
+### References and credits
 
-Seeds resample the same day and may overlap. Feature choices, repeated flows,
-scaling and capture conditions can affect the comparison. Longer persistence
-alone does not identify an attack mechanism. Time-separated windows and
-shuffled-feature controls are the next experiments.
+- Vidit Nanda, [*Computational Algebraic Topology*](https://people.maths.ox.ac.uk/nanda/cat/), Oxford lecture notes: [Chapter 1](https://people.maths.ox.ac.uk/nanda/cat/Lecture%2001%20Complexes.pdf), [Chapter 3](https://people.maths.ox.ac.uk/nanda/cat/Lecture%2003%20Homology.pdf), [Chapter 6](https://people.maths.ox.ac.uk/nanda/cat/Lecture%2006%20Persistence.pdf). See also Week 4 for the maps induced by simplicial inclusions.
+- A. Sizemore, C. Giusti and D. S. Bassett, [*Classification of weighted networks through mesoscale homological features*](https://arxiv.org/abs/1512.06457), for density filtrations and Betti curves in weighted networks.
+- G. Henselman-Petrusek, [Eirene.jl](https://github.com/henselman-petrusek/Eirene.jl), for the persistent homology computation. The resolved Julia environment is recorded in `julia/Manifest.toml`.
+- Ann Sizemore Blevins, [ApTViz](https://github.com/asizemore/aptviz), MIT license, revision `4b4b775ddab8bdc06f17437e023ff16f69d32770`. The original plotting modules and license are in `vendor/aptviz/`; the adapter uses `plot_barcode_highlighted`, `plot_pd` and `aptviz_themes`. The [multilayer examples](https://github.com/asizemore/multilayer_network_examples) informed the layered illustrations.
+- F. Crameri, [*Scientific colour maps*](https://doi.org/10.5281/zenodo.1243862) (2018); F. Crameri, G. E. Shephard and P. J. Heron, [*The misuse of colour in science communication*](https://doi.org/10.1038/s41467-020-19160-7) (2020). The davos palette is taken from ApTViz's colour table.
+- I. Sharafaldin, A. H. Lashkari and A. A. Ghorbani, *Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization*, ICISSP (2018). Source: [UNB CIC-IDS2017](https://www.unb.ca/cic/datasets/ids-2017.html); [Wednesday CSV mirror](https://huggingface.co/datasets/c01dsnap/CIC-IDS2017/blob/main/Wednesday-workingHours.pcap_ISCX.csv). The source file's SHA-256 (`893c27dc968bf7a8adef1689f90be55ca4a4dc3088fb63d6ff247ac56856df2a`) is checked by the downloader and recorded in the result provenance.
 
-Method and presentation inspiration: Sizemore, Giusti and Bassett,
-[Classification of weighted networks through mesoscale homological
-features](https://arxiv.org/abs/1512.06457). These original figures use density
-filtrations, Betti curves and restrained network diagrams.
-
-[Eirene documentation](https://github.com/henselman-petrusek/Eirene.jl).
-Dataset: Sharafaldin, Lashkari and Ghorbani (2018), *Toward Generating a New
-Intrusion Detection Dataset and Intrusion Traffic Characterization*,
-[CIC-IDS2017](https://www.unb.ca/cic/datasets/ids-2017.html).
-The MIT license covers this project's code, not the dataset or dependencies.
+The project's code is under the MIT license. The dataset and third-party code retain their respective terms.

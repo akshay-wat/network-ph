@@ -1,4 +1,4 @@
-"""ApTViz çizimlerini Eirene tablolarına bağla; çevrimleri gerçek dolgularla göster."""
+"""Barkodlar ve çevrimlerin yoğunluk filtrasyonu."""
 
 import argparse
 import json
@@ -13,8 +13,6 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "vendor"))
 from aptviz import viz, aptviz_themes as theme
-from plotly.offline import get_plotlyjs
-import plotly.io as pio
 
 from cycle_view import prepare_view
 from results import read_results
@@ -29,7 +27,7 @@ DAVOS = LinearSegmentedColormap.from_list("aptviz_davos", PALETTE)
 
 
 def bar_frame(run):
-    """Yalnız dışa aktarılmış temsilciyi bağla; diğer çubuklara temsilci uydurma."""
+    """ApTViz için H₁ aralıkları; yalnız en uzun ömürlü sınıfın temsilcisi kayıtlı."""
     bars = run["bars"][1]
     frame = pd.DataFrame(bars, columns=["bar_birth", "bar_death"])
     frame["bar_id"] = np.arange(len(frame))
@@ -44,7 +42,7 @@ def bar_frame(run):
 
 
 def interactive_plots(run):
-    """Özgün ApTViz işlevlerini çağır; etiketleri ve vurguyu veri bağlamına uyarla."""
+    """En uzun ömürlü sınıfı barkodda vurgula."""
     frame = bar_frame(run)
     barcode = viz.plot_barcode_highlighted(frame, [0, 1], "selected")
     ordered = frame.sort_values(["bar_dim", "bar_birth"], kind="stable")
@@ -76,12 +74,16 @@ def draw_barcodes(runs, out):
     fig, axes = plt.subplots(1, 2, figsize=(10.4, 4.3), sharex=True, sharey=True)
     fig.subplots_adjust(left=.075, right=.96, top=.83, bottom=.22, wspace=.19)
     for k, (ax, run) in enumerate(zip(axes, runs[:2])):
-        barcode, _ = interactive_plots(run)
-        for trace in barcode.data:
-            ax.plot(trace.x, trace.y, color=trace.line.color, alpha=trace.opacity,
-                    lw=trace.line.width * .65, solid_capstyle="butt")
+        if len(run["bars"][1]):
+            barcode, _ = interactive_plots(run)
+            for trace in barcode.data:
+                ax.plot(trace.x, trace.y, color=trace.line.color, alpha=trace.opacity,
+                        lw=trace.line.width * .65, solid_capstyle="butt")
+        else:
+            ax.text(.5, .5, "No H₁ intervals", transform=ax.transAxes, ha="center")
         figures.panel(ax, chr(97 + k), run["label"])
-        limit = max(float(r["bars"][1][:, 1].max()) for r in runs[:2]) * 1.08
+        limit = max([.1] + [float(r["bars"][1][:, 1].max())
+                           for r in runs[:2] if len(r["bars"][1])]) * 1.08
         ax.set(xlim=(0, min(1, limit)), xlabel="Edge-density threshold ρ")
         ax.text(1.02, .5, "H₁", transform=ax.transAxes, color=NAVY, weight="bold")
         ax.grid(color=GRID, lw=.6)
@@ -115,6 +117,11 @@ def draw_filtration(views, out):
     for row, view in enumerate(views[:2]):
         for col, (key, title) in enumerate([("before", "Just before birth"), ("birth", "At birth"), ("death", "At death")]):
             ax = axes[row, col]
+            if view is None:
+                ax.axis("off")
+                if col == 1:
+                    ax.text(.5, .5, "No H₁ intervals", transform=ax.transAxes, ha="center")
+                continue
             draw_cycle(ax, view, view[key])
             density = f"ρ < {view['birth']:.5f}" if key == "before" else f"ρ = {view[key]:.5f}"
             figures.panel(ax, chr(97 + row*3+col), f"{title} · {density}")
@@ -129,6 +136,10 @@ def draw_layers(views, out):
     fig, axes = plt.subplots(2, 1, figsize=(11.5, 6.8))
     fig.subplots_adjust(left=.05, right=.98, top=.88, bottom=.14, hspace=.28)
     for row, (ax, view) in enumerate(zip(axes, views[:2])):
+        if view is None:
+            ax.axis("off")
+            ax.text(.5, .5, "No H₁ intervals", transform=ax.transAxes, ha="center")
+            continue
         points = np.asarray(view["positions"])
         steps = [0, view["before"], view["birth"], (view["birth"]+view["death"])/2, view["death"]]
         for k, rho in enumerate(steps):
@@ -155,7 +166,7 @@ def draw_layers(views, out):
 
 
 def build(source, out):
-    """Kayıtlı Eirene sonuçlarından statik ve çevrimdışı etkileşimli çıktılar üret."""
+    """Eirene sonuçlarından figürleri üret."""
     source, out = Path(source), Path(out)
     if out.exists() and any(out.iterdir()):
         raise ValueError("Çıktı klasörü dolu; yeni bir --out yolu seçin.")
@@ -172,40 +183,12 @@ def build(source, out):
     draw_barcodes(runs, out)
     draw_filtration(views, out)
     draw_layers(views, out)
-    data, charts = [], []
-    for index, (run, view) in enumerate(zip(runs,views)):
-        barcode, diagram = interactive_plots(run)
-        charts.append(f'<section class="charts" id="charts-{index}" hidden>' +
-                      "".join(pio.to_html(f,full_html=False,include_plotlyjs=False,
-                                           div_id=f"{kind}-{index}",config={"responsive":True,"displaylogo":False,
-                                           "toImageButtonOptions":{"format":"svg"}})
-                              for kind,f in [("barcode",barcode),("diagram",diagram)]) + '</section>')
-        view["bars"] = run["bars"][1].tolist()
-        data.append(view)
-    template = Path(__file__).with_name("explorer.html").read_text(encoding="utf-8")
-    html = template.replace("__PLOTLY__",get_plotlyjs()).replace("__CHARTS__","".join(charts))
-    html = html.replace("__DATA__",json.dumps(data,allow_nan=False))
-    (out/"explorer.html").write_text(html,encoding="utf-8")
     (out/"cycle_views.json").write_text(json.dumps(views,indent=2),encoding="utf-8")
     (out/"visualization_provenance.json").write_text(json.dumps({
         "source":source.name,"engine":metadata["engine_version"],
         "aptviz_commit":"4b4b775ddab8bdc06f17437e023ff16f69d32770",
         "reuse":["plot_barcode_highlighted","plot_pd","aptviz_themes"],
         "filling":"F2 triangle-boundary solve at Eirene death; no persistence recomputation"},indent=2),encoding="utf-8")
-    report = (source/"REPORT.md").read_text(encoding="utf-8")
-    start = report.index("**Representative cycles.**")
-    end = report.index("\n\n", start)
-    report = report[:start] + (
-        "**Representative cycles.** The first configured seed is shown. Each row follows "
-        "its longest-lived H1 representative before birth, at birth and at death. "
-        "Hollow vertices support an explicit triangle filling whose boundary equals the cycle over F2. "
-        "Positions are schematic; birth and death refer to the full complex.") + report[end:]
-    report += ("\n\n## ApTViz presentation\n\n[Open the offline explorer](explorer.html). "
-               "The birth/death figure includes verified filling triangles and their additional vertices. "
-               "The F₂ sum of their boundaries equals the highlighted cycle. Circular positions are schematic. "
-               "Layers show density thresholds, not time. "
-               "ApTViz functions and Crameri colour tables are credited in ../../THIRD_PARTY.md.\n")
-    (out/"REPORT.md").write_text(report,encoding="utf-8")
     print(f"Saved {out.resolve()}")
 
 

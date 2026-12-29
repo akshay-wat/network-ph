@@ -1,4 +1,4 @@
-"""Tek komutla veri hazırlama, kalıcı homoloji, figürler ve kısa rapor."""
+"""CIC-IDS2017 örneklerinde kalıcı homoloji."""
 
 import argparse
 import json
@@ -12,13 +12,13 @@ import pandas as pd
 
 from data import FILENAME, FEATURES, LABELS, demo_flows, download, load_flows, samples
 from figures import draw_figures
-from results import read_results, write_report
+from results import read_results
 from topology import density_matrix, eirene_batch, simplify_cycle
 
 
 def run(csv=None, *, demo=False, n=200, seeds=(11, 22, 33, 44, 55),
         out=None, julia="julia", cached=None, replot=False):
-    """Sonuçları açık köken bilgisiyle yaz; eski sonuçların üzerine yazma."""
+    """Örnekleri ve Eirene sonuçlarını CSV ve JSON olarak kaydet."""
     out = Path(out or ("results/demo" if demo else "results/cic2017"))
     if out.exists() and any(out.iterdir()):
         raise ValueError(f"Çıktı klasörü dolu: {out}. Yeni bir --out yolu seçin.")
@@ -50,7 +50,6 @@ def run(csv=None, *, demo=False, n=200, seeds=(11, 22, 33, 44, 55),
             birth = bars[np.argmax(np.diff(bars, axis=1)), 0]
             item["cycle"] = simplify_cycle(item["cycle"], item["matrix"], birth)
 
-    # Tüm hesaplar tamamlanmadan sonuç klasörünü oluşturma.
     out.mkdir(parents=True, exist_ok=True)
     summary, intervals, selected = [], [], []
     for item in runs:
@@ -85,7 +84,6 @@ def run(csv=None, *, demo=False, n=200, seeds=(11, 22, 33, 44, 55),
                     operation="replot" if replot else "compute")
     (out / "provenance.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
     draw_figures(runs, out, synthetic=demo)
-    write_report(summary, metadata, out)
     print(f"Saved {out.resolve()}")
     return pd.DataFrame(summary)
 
