@@ -1,0 +1,11 @@
+{
+  "source": "eirene",
+  "engine": "Julia 1.10.14; Eirene 1.4.0",
+  "aptviz_commit": "4b4b775ddab8bdc06f17437e023ff16f69d32770",
+  "reuse": [
+    "plot_barcode_highlighted",
+    "plot_pd",
+    "aptviz_themes"
+  ],
+  "filling": "F2 triangle-boundary solve at Eirene death; no persistence recomputation"
+}
